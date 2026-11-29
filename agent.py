@@ -213,9 +213,12 @@ def topic_title(item):
 
 def topic_is_duplicate(candidate, previous):
     def words(value):
-        value = re.sub(r"[^\w\s]", " ", str(value).lower(), flags=re.UNICODE)
-        stop = {"भगवान", "श्री", "कथा", "महत्व", "और", "का", "की", "के", "में", "एक", "कैसे", "क्यों", "है", "हैं", "the", "and", "how", "why"}
-        return {x for x in value.split() if len(x) > 1 and x not in stop}
+        # Python's Unicode \w splits Devanagari vowel marks; split on whitespace
+        # and strip punctuation so full Hindi words remain intact.
+        punctuation = ".,!?;:|()[]{}'\"।…—-"
+        stop = {"भगवान", "श्री", "कथा", "महत्व", "और", "का", "की", "के", "में", "एक", "कैसे", "क्यों", "क्या", "है", "हैं", "जानिए", "इसका", "the", "and", "how", "why"}
+        return {x.strip(punctuation) for x in str(value).lower().split()
+                if len(x.strip(punctuation)) > 1 and x.strip(punctuation) not in stop}
     new_words = words(candidate)
     for item in previous[-80:]:
         old_title = topic_title(item)
