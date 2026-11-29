@@ -1,4 +1,35 @@
 {
-  "topics": [],
+  "topics": [
+    {
+      "title": "आरती में कपूर क्यों जलाते हैं? जानिए इसका गहरा आध्यात्मिक अर्थ",
+      "date": "2026-11-29",
+      "music": "Serene Flute Meditations_Audio.mp3",
+      "category": "krishna"
+    },
+    {
+      "title": "गायत्री मंत्र का सच्चा अर्थ और महत्व",
+      "date": "2026-11-28",
+      "music": "",
+      "category": "meditation"
+    },
+    {
+      "title": "शिवजी को बेलपत्र क्यों चढ़ाया जाता है? जानिए इसका रहस्य",
+      "date": "2026-11-28",
+      "music": "",
+      "category": "shiva"
+    },
+    {
+      "title": "भगवान कृष्ण और विदुर जी की पावन कथा | सच्चे भाव की महिमा",
+      "date": "2026-11-27",
+      "music": "",
+      "category": "krishna"
+    },
+    {
+      "title": "महामृत्युंजय मंत्र का सरल अर्थ और इसका आध्यात्मिक महत्व",
+      "date": "2026-11-27",
+      "music": "",
+      "category": "meditation"
+    }
+  ],
   "music_rotation": {}
 }
