@@ -205,7 +205,7 @@ class TopicUniquenessTests(unittest.TestCase):
 
 
 class TopicMusicRotationTests(unittest.TestCase):
-    def test_rotates_across_all_three_uploaded_tracks(self):
+    def test_rotates_across_all_three_tracks_even_when_topic_changes(self):
         import json
         import agent
         with TemporaryDirectory() as tmp:
@@ -219,14 +219,25 @@ class TopicMusicRotationTests(unittest.TestCase):
                     track = folder / name
                     track.write_bytes(b"test")
                     tracks.append(track)
-                data = {"title": "भगवान श्रीकृष्ण की मुरली", "narration": "कृष्ण", "tags": []}
-                first, category = select_background_music(data)
+                first, _ = select_background_music({
+                    "title": "भगवान श्रीकृष्ण की मुरली", "narration": "कृष्ण", "tags": []
+                })
                 self.assertEqual(first, tracks[0])
                 (Path(tmp) / "topic_history.json").write_text(
-                    json.dumps({"topics": [], "music_rotation": {category: 1}}), encoding="utf-8"
+                    json.dumps({"topics": [], "music_rotation": {"all_tracks": 1}}), encoding="utf-8"
                 )
-                second, _ = select_background_music(data)
+                second, category = select_background_music({
+                    "title": "भगवान शिव का संदेश", "narration": "महादेव", "tags": []
+                })
+                self.assertEqual(category, "shiva")
                 self.assertEqual(second, tracks[1])
+                (Path(tmp) / "topic_history.json").write_text(
+                    json.dumps({"topics": [], "music_rotation": {"all_tracks": 2}}), encoding="utf-8"
+                )
+                third, _ = select_background_music({
+                    "title": "हनुमान चालीसा का अर्थ", "narration": "हनुमान", "tags": []
+                })
+                self.assertEqual(third, tracks[2])
             finally:
                 agent.ROOT = old_root
 
