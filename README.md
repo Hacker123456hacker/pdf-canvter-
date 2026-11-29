@@ -25,15 +25,15 @@
 
 ## Safe publishing defaults
 
-`config.example.json` में privacy status **private** रखा गया है। पहली बार test के लिए private ही रखें। वीडियो देखकर और सब सही होने पर ही इसे unlisted/public करें। ध्यान दें: `config.json` मौजूद न होने पर agent `config.example.json` इस्तेमाल करता है.
+YouTube upload visibility Telegram के /privacy command से control होती है। वर्तमान default **public** है; पहली test video के लिए /privacy unlisted भेजें। Private test के लिए /privacy private भेजें।
 
 ## Required GitHub Actions secrets
 
 - `GEMINI_API_KEY` — कम-से-कम एक Gemini key आवश्यक.
 - `YOUTUBE_TOKEN_B64` — YouTube upload के लिए OAuth token JSON का base64.
 - वैकल्पिक backup: `GEMINI_API_KEY_2`, `GEMINI_API_KEY_3`.
-- **आवश्यक image worker:** `CLOUDFLARE_IMAGE_WORKER_URL`, `CLOUDFLARE_IMAGE_TOKEN`. इन secrets के बिना सिर्फ designed placeholders बनेंगे और दो distinct visuals न मिलने पर YouTube upload रोक दिया जाएगा.
-- वैकल्पिक Telegram alerts: `TELEGRAM_BOT_TOKEN` और `TELEGRAM_CHAT_ID`.
+- **आवश्यक image worker:** `CLOUDFLARE_IMAGE_WORKER_URL`, `CLOUDFLARE_IMAGE_TOKEN`. इन secrets के बिना image generation fail होगी और fake placeholder video नहीं बनेगा.
+- **आवश्यक Telegram controller:** `TELEGRAM_BOT_TOKEN` और `TELEGRAM_CHAT_ID`.
 
 **API keys, OAuth token या client-secret JSON को GitHub repository में commit न करें।** इन्हें GitHub → Settings → Secrets and variables → Actions में रखें.
 
@@ -67,7 +67,7 @@ Workflow Python compile checks और unit tests चलाता है। Gemin
 
 ## Telegram control panel
 
-Telegram bot हर 5 मिनट में commands check करता है. Video workflow का कोई fixed cron schedule नहीं है; schedule केवल Telegram settings से चलेगा. Commands केवल configured chat और optional owner user ID से स्वीकार किए जाते हैं.
+Telegram bot हर 5 मिनट में commands check करता है. Video workflow का कोई fixed cron schedule नहीं है; schedule केवल Telegram settings से चलेगा. Commands केवल configured chat से स्वीकार किए जाते हैं; group chat में owner verification के लिए TELEGRAM_USER_ID secret भी जरूरी है.
 
 Commands:
 - /help — सभी commands
