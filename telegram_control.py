@@ -299,6 +299,8 @@ def handle(command, state):
         state["paused"] = True
         reply("⏸️ Video automation pause कर दिया। Telegram controller चालू रहेगा।")
     elif cmd == "/resume":
+        if not workflow_enabled():
+            gh(f"/repos/{REPO}/actions/workflows/{WORKFLOW}/enable", "PUT")
         state["paused"] = False
         reply("▶️ Video automation resume हो गया। सेट schedule अगली बार चलेगा।")
     elif cmd == "/run":
