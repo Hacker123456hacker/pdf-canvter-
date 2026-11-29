@@ -259,7 +259,7 @@ def record_topic_and_music(data, category, music_path):
     })
     history["topics"] = topics[-100:]
     rotation = history.setdefault("music_rotation", {})
-    rotation[category] = int(rotation.get(category, 0)) + 1
+    rotation["all_tracks"] = int(rotation.get("all_tracks", 0)) + 1
     (ROOT / "topic_history.json").write_text(json.dumps(history, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
@@ -305,8 +305,7 @@ Do not make medical/legal/financial claims or sensational misinformation.'''
         raw_content = generate_text_with_fallback(prompt)
         candidate = parse_gemini_json(raw_content)
         duplicate, previous_title = (False, "")
-        if not seed:
-            duplicate, previous_title = topic_is_duplicate(candidate["title"], recent_titles + rejected_titles)
+        duplicate, previous_title = topic_is_duplicate(candidate["title"], recent_titles + rejected_titles)
         if not duplicate:
             data = candidate
             break
@@ -655,12 +654,9 @@ def tts(text,c):
 
 
 def select_background_music(data):
-    """Choose topic-matched music, rotating fairly through all uploaded tracks."""
+    """Rotate all uploaded devotional tracks globally so every video uses all three."""
     music_root = ROOT / "assets" / "music"
-    haystack = " ".join([
-        str(data.get("title", "")), str(data.get("narration", "")),
-        " ".join(str(x) for x in data.get("tags", [])),
-    ]).lower()
+    haystack = " ".join([str(data.get("title", "")), str(data.get("narration", "")), " ".join(str(x) for x in data.get("tags", []))]).lower()
     topic_rules = [
         ("hanuman", ["हनुमान", "बजरंगबली", "हनुमंत", "हनुमानजी", "hanuman", "bajrang"]),
         ("krishna", ["कृष्ण", "कान्हा", "राधा", "मुरली", "गोवर्धन", "गीता", "krishna", "radha"]),
@@ -671,20 +667,16 @@ def select_background_music(data):
     ]
     category = next((name for name, words in topic_rules if any(word in haystack for word in words)), "general")
     extensions = {".mp3", ".wav", ".m4a", ".aac", ".ogg", ".flac"}
-    def tracks_in(folder, recursive=False):
-        if not folder.is_dir():
-            return []
-        iterator = folder.rglob("*") if recursive else folder.iterdir()
-        return sorted(path for path in iterator if path.is_file() and path.suffix.lower() in extensions)
-    candidates = tracks_in(music_root / category)
-    if not candidates:
-        candidates = tracks_in(music_root, recursive=True)
+    if not music_root.is_dir():
+        print("No background music folder found; rendering voice only.")
+        return None, category
+    candidates = sorted(path for path in music_root.rglob("*") if path.is_file() and path.suffix.lower() in extensions)
     if not candidates:
         print(f"No background music found for '{category}'; rendering voice only.")
         return None, category
     history = read_topic_history()
     rotation = history.get("music_rotation", {})
-    index = int(rotation.get(category, 0)) % len(candidates)
+    index = int(rotation.get("all_tracks", 0)) % len(candidates)
     selected = candidates[index]
     print(f"Topic music selected: category={category}, track={selected.name}, rotation={index + 1}/{len(candidates)}")
     return selected, category
