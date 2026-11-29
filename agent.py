@@ -224,7 +224,7 @@ def topic_is_duplicate(candidate, previous):
             continue
         overlap = len(new_words & old_words) / max(1, min(len(new_words), len(old_words)))
         similarity = SequenceMatcher(None, re.sub(r"\s+", "", str(candidate).lower()), re.sub(r"\s+", "", old_title.lower())).ratio()
-        if similarity >= 0.76 or (overlap >= 0.78 and len(new_words & old_words) >= 3):
+        if similarity >= 0.70 or (overlap >= 0.60 and len(new_words & old_words) >= 3):
             return True, old_title
     return False, ""
 
