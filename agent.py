@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Free-first AI YouTube Shorts agent. Generates Hindi content, Cloudflare-only scene images, TTS, subtitles and uploads to YouTube. Missing Cloudflare images use designed placeholders; no external photo sources are used."""
 import json, os, re, subprocess, sys, time
+from difflib import SequenceMatcher
 from pathlib import Path
 from datetime import datetime
 
@@ -190,6 +191,75 @@ def parse_gemini_json(raw):
     return data
 
 
+def read_topic_history():
+    path = ROOT / "topic_history.json"
+    if not path.exists():
+        return {"topics": [], "music_rotation": {}}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            raise ValueError("topic history must be an object")
+        data.setdefault("topics", [])
+        data.setdefault("music_rotation", {})
+        return data
+    except Exception as exc:
+        print("WARNING: topic history could not be read:", type(exc).__name__)
+        return {"topics": [], "music_rotation": {}}
+
+
+def topic_title(item):
+    return str(item.get("title", "")) if isinstance(item, dict) else str(item)
+
+
+def topic_is_duplicate(candidate, previous):
+    def words(value):
+        value = re.sub(r"[^\w\s]", " ", str(value).lower(), flags=re.UNICODE)
+        stop = {"भगवान", "श्री", "कथा", "महत्व", "और", "का", "की", "के", "में", "एक", "कैसे", "क्यों", "है", "हैं", "the", "and", "how", "why"}
+        return {x for x in value.split() if len(x) > 1 and x not in stop}
+    new_words = words(candidate)
+    for item in previous[-80:]:
+        old_title = topic_title(item)
+        old_words = words(old_title)
+        if not new_words or not old_words:
+            continue
+        overlap = len(new_words & old_words) / max(1, min(len(new_words), len(old_words)))
+        similarity = SequenceMatcher(None, re.sub(r"\s+", "", str(candidate).lower()), re.sub(r"\s+", "", old_title.lower())).ratio()
+        if similarity >= 0.76 or (overlap >= 0.78 and len(new_words & old_words) >= 3):
+            return True, old_title
+    return False, ""
+
+
+def generate_text_with_fallback(prompt):
+    try:
+        return gemini(prompt)
+    except Exception as gemini_error:
+        if not env("OPENROUTER_API_KEY") and not env("GROQ_API_KEY"):
+            raise
+        print("Gemini options exhausted (" + type(gemini_error).__name__ + "); trying configured fallback.")
+        try:
+            return openrouter_generate(prompt)
+        except Exception as openrouter_error:
+            if not env("GROQ_API_KEY"):
+                raise
+            print("OpenRouter failed (" + type(openrouter_error).__name__ + "); trying Groq.")
+            return groq_generate(prompt)
+
+
+def record_topic_and_music(data, category, music_path):
+    history = read_topic_history()
+    topics = history.get("topics", [])
+    topics.append({
+        "title": str(data.get("title", ""))[:180],
+        "date": datetime.now().astimezone().isoformat(timespec="minutes"),
+        "music": music_path.name if music_path else "",
+        "category": category,
+    })
+    history["topics"] = topics[-100:]
+    rotation = history.setdefault("music_rotation", {})
+    rotation[category] = int(rotation.get(category, 0)) + 1
+    (ROOT / "topic_history.json").write_text(json.dumps(history, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
 def make_content(c):
     profile=env("CONTENT_PROFILE","bhakti").lower()
     # Bhakti videos must always use natural Hindi written in Devanagari.
@@ -205,35 +275,43 @@ def make_content(c):
         category_id="28"
     seed=c["content"].get("topic_seed","")
     avoid=", ".join(c["content"].get("avoid_topics",[])) or "none"
+    history = read_topic_history()
+    recent_titles = [topic_title(x) for x in history.get("topics", [])[-80:] if topic_title(x)]
+    recent_topics_text = "\n".join("- " + title for title in recent_titles) or "none"
     target_seconds=max(30,min(60,int(c["content"].get("duration_seconds",60))))
     prompt=f'''Create ONE original short-form YouTube video in {lang} for the niche: {niche}.
 Video profile: {profile}. {profile_rules}
 LANGUAGE RULE (MANDATORY): For the Bhakti profile, write title, description, tags, narration, and every slide caption entirely in natural Hindi using Devanagari script. Do not write these fields in English or Hinglish. Use simple spoken Hindi that Indian viewers can understand. Do not mix English words into Hindi sentences unless a proper name has no natural Hindi form. The ONLY field allowed to contain English is visual_queries, because it is used for image generation.
-No daily topic will be supplied, so choose a fresh, useful topic yourself; do not repeat a generic topic.
+No daily topic will be supplied, so choose a fresh, specific and useful topic yourself. Never repeat a topic, story, lesson, mantra, angle, or wording from the recent history below. Pick a genuinely different subject and explain it with specific details.
 Topic hint (optional): {seed or "none"}. Avoid: {avoid}.
+RECENTLY USED TOPICS — DO NOT REPEAT OR REPHRASE THESE:
+{recent_topics_text}
 Target narration length: 30-60 seconds, ideally about 50-55 seconds.
 Write roughly 100-125 Hindi words in natural, conversational spoken Hindi; do not make it too brief.
-Start with a strong 2-second hook, explain the topic clearly, and finish with a memorable takeaway.
+Start with a strong 2-second hook, explain the topic clearly with concrete details, and finish with a memorable takeaway.
+SEO: Write a clear, compelling Hindi title with the main searchable subject near the beginning (ideally 45-75 characters, never keyword-stuffed). Write a useful 2-3 paragraph Hindi description that naturally includes the topic name, related search phrases, what viewers will learn, and a brief subscribe/comment invitation. Provide 10-15 accurate search tags mixing relevant Hindi and common English spellings; no unrelated trending tags.
 Return ONLY valid JSON with keys title, description, tags, narration, slides, visual_queries.
 slides must contain 6-8 short Hindi scene captions in Devanagari, in the exact order of the narration.
 visual_queries must contain exactly the same number of concise English image-generation queries, one per scene, each only 2-5 concrete search terms.
 Ask for real photographs of the actual subject (not illustrations, icons, logos, text, or generic backgrounds).
 Do not make medical/legal/financial claims or sensational misinformation.'''
 
-    try:
-        raw_content = gemini(prompt)
-    except Exception as gemini_error:
-        if not env("OPENROUTER_API_KEY"):
-            raise
-        print("Gemini options exhausted (" + type(gemini_error).__name__ + "); trying OpenRouter.")
-        try:
-            raw_content = openrouter_generate(prompt)
-        except Exception as openrouter_error:
-            if not env("GROQ_API_KEY"):
-                raise
-            print("OpenRouter failed (" + type(openrouter_error).__name__ + "); trying Groq.")
-            raw_content = groq_generate(prompt)
-    data = parse_gemini_json(raw_content)
+    data = None
+    rejected_titles = []
+    for attempt in range(4):
+        raw_content = generate_text_with_fallback(prompt)
+        candidate = parse_gemini_json(raw_content)
+        duplicate, previous_title = (False, "")
+        if not seed:
+            duplicate, previous_title = topic_is_duplicate(candidate["title"], recent_titles + rejected_titles)
+        if not duplicate:
+            data = candidate
+            break
+        rejected_titles.append(candidate["title"])
+        print(f"Duplicate topic rejected ({attempt + 1}/4): {candidate['title']} — similar to {previous_title}")
+        prompt += "\nThe last generated topic was too similar to an already used topic. Choose a completely different subject, not merely a new title. Rejected: " + candidate["title"] + "."
+    if data is None:
+        raise RuntimeError("AI kept proposing a repeated topic after 4 attempts; refusing duplicate video.")
     data["video_profile"] = profile
     data["youtube_category_id"] = category_id
     # Gemini sometimes ignores the requested word count. Cap narration so Hindi
@@ -252,19 +330,43 @@ Do not make medical/legal/financial claims or sensational misinformation.'''
         data["narration"]=" ".join(kept).strip()
         print(f"Shortened Gemini narration from {len(narration.split())} to {len(data['narration'].split())} words")
     data["visual_queries"] = [str(x) for x in data.get("visual_queries", []) if str(x).strip()]
-    if not data.get("visual_queries"):
-        data["visual_queries"] = [data["title"]] * len(data["slides"])
+    if len(data["visual_queries"]) < len(data["slides"]):
+        data["visual_queries"].extend(str(data["slides"][i]) for i in range(len(data["visual_queries"]), len(data["slides"])))
+    data["visual_queries"] = data["visual_queries"][:len(data["slides"])]
 
-    # Add a small set of relevant hashtags to the YouTube description.
-    # Keep profile hashtags first, then derive topic hashtags from Gemini tags.
-    profile_hashtags = (
-        ["#Bhakti", "#Krishna", "#SanatanDharma"]
-        if profile == "bhakti"
-        else ["#Technology", "#AI", "#TechTips"]
-    )
+    # Build relevant, searchable tags and topic-aware hashtags.
+    raw_tags = data.get("tags", []) if isinstance(data.get("tags"), list) else []
+    title_lower = str(data.get("title", "")).lower()
+    keyword_sets = [
+        (["हनुमान", "बजरंगबली"], ["हनुमान भक्ति", "Hanuman", "Bajrangbali"]),
+        (["कृष्ण", "राधा", "कान्हा", "मुरली"], ["कृष्ण भक्ति", "Krishna", "Radha Krishna"]),
+        (["शिव", "महादेव", "भोलेनाथ"], ["शिव भक्ति", "Mahadev", "Shiv"]),
+        (["राम", "सीता", "रामायण"], ["राम भक्ति", "Shri Ram", "Ramayan"]),
+        (["दुर्गा", "देवी", "नवरात्रि"], ["माता रानी", "Durga", "Devi"]),
+    ]
+    category_keywords = []
+    for terms, keywords in keyword_sets:
+        if any(term in title_lower for term in terms):
+            category_keywords.extend(keywords)
+            break
+    category_keywords.extend(["भक्ति", "सनातन धर्म", "Hindi Bhakti", "Spirituality"])
+    tags, seen_tags = [], set()
+    for item in list(raw_tags) + category_keywords:
+        tag = re.sub(r"\s+", " ", str(item)).strip().strip("#")
+        if not tag or len(tag) > 70 or tag.lower() in seen_tags:
+            continue
+        if sum(len(x) + 1 for x in tags) + len(tag) > 470:
+            continue
+        tags.append(tag)
+        seen_tags.add(tag.lower())
+        if len(tags) >= 15:
+            break
+    data["tags"] = tags
+    topic_hash = next((keys[0].replace(" ", "") for terms, keys in keyword_sets if any(term in title_lower for term in terms)), "Bhakti")
+    profile_hashtags = ["#Bhakti", "#" + topic_hash, "#SanatanDharma"] if profile == "bhakti" else ["#Technology", "#AI", "#TechTips"]
     topic_hashtags = []
-    for tag in data.get("tags", []):
-        clean = re.sub(r"[^\w]", "", str(tag), flags=re.UNICODE)
+    for tag in tags:
+        clean = re.sub(r"[^\w]", "", tag, flags=re.UNICODE)
         if len(clean) >= 2:
             hashtag = "#" + clean
             if hashtag.lower() not in {x.lower() for x in profile_hashtags + topic_hashtags}:
@@ -273,10 +375,13 @@ Do not make medical/legal/financial claims or sensational misinformation.'''
             break
     hashtags = (profile_hashtags + topic_hashtags)[:5]
     description = str(data.get("description", "")).strip()
-    # Avoid duplicating hashtags if Gemini already supplied them.
     description = re.sub(r"(?:\s*#[\w]+)+\s*$", "", description).rstrip()
+    if profile == "bhakti":
+        description += "\n\nइस वीडियो में जानिए " + str(data["title"]).strip() + " से जुड़ी महत्वपूर्ण बातें।"
+        description += "\nऐसे ही सरल भक्ति और आध्यात्मिक ज्ञान के लिए चैनल को Subscribe करें और अपना विचार Comment में लिखें।"
     data["hashtags"] = hashtags
     data["description"] = (description + "\n\n" + " ".join(hashtags)).strip()
+    print("YouTube search tags:", ", ".join(tags))
     print("YouTube hashtags:", " ".join(hashtags))
     return data
 
@@ -308,29 +413,38 @@ def fit_cover(im, size):
 
 
 def make_slides(slides,c,visual_paths=None):
-    """Create scenes using only their own matching image; never cycle unrelated photos."""
+    """Build every scene from a validated photo; never draw fake circle placeholders."""
     w,h=c["video"].get("width",1080),c["video"].get("height",1920)
-    paths=[]; visual_paths=visual_paths or []
+    paths=[]
+    visual_paths=visual_paths or []
+    valid_paths=[]
+    for candidate in visual_paths:
+        if not candidate:
+            continue
+        try:
+            with Image.open(candidate) as check:
+                check.verify()
+            valid_paths.append(Path(candidate))
+        except Exception as exc:
+            print("Ignoring invalid scene image:", type(exc).__name__)
+    if not valid_paths:
+        raise RuntimeError("No valid scene photos were generated; refusing to create placeholder/circle scenes.")
     for i,_scene_text in enumerate(slides):
-        scene_image = visual_paths[i] if i < len(visual_paths) else None
-        if scene_image:
+        candidate = visual_paths[i] if i < len(visual_paths) else None
+        if candidate:
             try:
-                with Image.open(scene_image) as src:
-                    # Fill the vertical frame with the photo; no overlays or labels.
-                    bg=fit_cover(src,(w,h))
-                im=bg.convert("RGB")
+                with Image.open(candidate) as src:
+                    im=fit_cover(src,(w,h)).convert("RGB")
             except Exception:
-                im=Image.new("RGB",(w,h),(12,18,32))
+                candidate = valid_paths[i % len(valid_paths)]
+                with Image.open(candidate) as src:
+                    im=fit_cover(src,(w,h)).convert("RGB")
         else:
-            im=Image.new("RGB",(w,h),(28,38,62))
-            draw=ImageDraw.Draw(im)
-            for y in range(h):
-                shade=int(28 + 24*y/max(1,h-1))
-                draw.line((0,y,w,y), fill=(shade, shade+8, min(110,shade+38)))
-            draw.ellipse((w*0.12,h*0.18,w*0.88,h*0.62), outline=(180,150,95), width=max(3,w//180))
-            draw.text((w//2,h//2), f"Divya Vichar {i+1}", anchor="mm", font=font(max(28,w//24)), fill=(255,238,205))
+            candidate = valid_paths[i % len(valid_paths)]
+            with Image.open(candidate) as src:
+                im=fit_cover(src,(w,h)).convert("RGB")
         p=WORK/f"slide_{i:02d}.jpg"
-        im.save(p,quality=90,optimize=True)
+        im.save(p,quality=92,optimize=True)
         paths.append(p)
     return paths
 
@@ -529,14 +643,12 @@ def tts(text,c):
 
 
 def select_background_music(data):
-    """Choose a licensed local instrumental track based on the generated video's topic."""
+    """Choose topic-matched music, rotating fairly through all uploaded tracks."""
     music_root = ROOT / "assets" / "music"
     haystack = " ".join([
-        str(data.get("title", "")),
-        str(data.get("narration", "")),
+        str(data.get("title", "")), str(data.get("narration", "")),
         " ".join(str(x) for x in data.get("tags", [])),
     ]).lower()
-
     topic_rules = [
         ("hanuman", ["हनुमान", "बजरंगबली", "हनुमंत", "हनुमानजी", "hanuman", "bajrang"]),
         ("krishna", ["कृष्ण", "कान्हा", "राधा", "मुरली", "गोवर्धन", "गीता", "krishna", "radha"]),
@@ -546,32 +658,24 @@ def select_background_music(data):
         ("meditation", ["ध्यान", "प्रार्थना", "शांति", "मंत्र", "ॐ", "meditation", "prayer", "mantra"]),
     ]
     category = next((name for name, words in topic_rules if any(word in haystack for word in words)), "general")
-
     extensions = {".mp3", ".wav", ".m4a", ".aac", ".ogg", ".flac"}
-    def tracks_in(folder):
+    def tracks_in(folder, recursive=False):
         if not folder.is_dir():
             return []
-        return sorted(
-            path for path in folder.iterdir()
-            if path.is_file() and path.suffix.lower() in extensions
-        )
-
-    # Prefer the topic-specific folder; use general only when it has no tracks.
+        iterator = folder.rglob("*") if recursive else folder.iterdir()
+        return sorted(path for path in iterator if path.is_file() and path.suffix.lower() in extensions)
     candidates = tracks_in(music_root / category)
-    if not candidates and category != "general":
-        candidates = tracks_in(music_root / "general")
-    # Use title/narration as a stable selector: repeat topics use a consistent
-    # soundtrack, while different topics naturally distribute across available tracks.
     if not candidates:
-        print(f"No licensed background music found for '{category}' (or general); rendering voice only.")
+        candidates = tracks_in(music_root, recursive=True)
+    if not candidates:
+        print(f"No background music found for '{category}'; rendering voice only.")
         return None, category
-    import hashlib
-    seed = (str(data.get("title", "")) + "|" + str(data.get("narration", ""))).encode("utf-8")
-    index = int(hashlib.sha256(seed).hexdigest()[:8], 16) % len(candidates)
+    history = read_topic_history()
+    rotation = history.get("music_rotation", {})
+    index = int(rotation.get(category, 0)) % len(candidates)
     selected = candidates[index]
-    print(f"Topic music selected: category={category}, track={selected.name}")
+    print(f"Topic music selected: category={category}, track={selected.name}, rotation={index + 1}/{len(candidates)}")
     return selected, category
-
 
 def render(slides,audio,c,subtitles_path=None,video_clip=None,music_path=None):
     out=OUT/(datetime.now().strftime("%Y%m%d_%H%M%S")+".mp4")
@@ -704,6 +808,7 @@ def main():
     data["thumbnail"]=str(thumbnail)
     data["quality_check"]=qc_report
     data["visual_credits"]=credits
+    record_topic_and_music(data, music_category, music_path)
     (OUT/(video.stem+".json")).write_text(json.dumps(data,ensure_ascii=False,indent=2),encoding="utf-8")
     print("Video:",video)
     unique_visuals = {str(Path(p).resolve()) for p in visual_paths if p and Path(p).is_file()}
