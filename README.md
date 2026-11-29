@@ -1,26 +1,27 @@
 # AI YouTube Auto Publisher — Bhakti Edition
 
-यह project GitHub Actions पर रोज़ दो Hindi Bhakti Shorts बनाने के लिए है। यह **Bhakti-only** है; Technology profile workflow में disabled है.
+यह project GitHub Actions पर Hindi Bhakti Shorts बनाने के लिए है। यह **Bhakti-only** है; Technology profile workflow में disabled है.
 
-## Schedule
+## Schedule control
 
-- सुबह **03:00 IST** — Bhakti Short
-- दोपहर **15:00 IST** — Bhakti Short
-
-GitHub Actions scheduled runs में load के कारण देरी हो सकती है; cron समय exact start guarantee नहीं करता। Manual run: **Actions → AI YouTube Auto Publisher → Run workflow**.
+- Video workflow में fixed daily schedule हटा दिया गया है.
+- Telegram से /schedule 07:30,19:30 भेजकर India time में daily times set करें.
+- /schedule off से automatic video schedule बंद करें.
+- Telegram controller हर 5 मिनट में commands और configured schedule check करता है; GitHub runner delay के कारण trigger में कुछ मिनट का अंतर हो सकता है.
+- Manual run: Telegram /run या Actions → AI YouTube Auto Publisher → Run workflow.
 
 ## Pipeline
 
 1. Gemini नया विषय, title, description, tags, narration, scene captions और visual search queries बनाता है.
-2. हर scene के लिए Cloudflare Workers AI से अधिकतम 6 scene images बनाने की कोशिश होती है.
-3. Wikimedia Commons और Google Custom Search पूरी तरह disabled हैं; कोई external photo website इस्तेमाल नहीं होती. Cloudflare image न बना पाए तो उस scene में designed placeholder रहेगा.
+2. हर scene (6-8) के लिए Cloudflare Workers AI से अलग image generate और validate होती है.
+3. Wikimedia Commons और Google Custom Search disabled हैं. अगर Cloudflare image worker configured न हो या कम-से-कम दो valid photos न बनें, generation fail होगी; fake circle/graphic placeholder नहीं बनेगा. किसी एक scene की image fail होने पर उसी video की दूसरी valid photo fallback हो सकती है.
 4. Edge TTS Hindi narration बनाता है.
 5. Pillow + FFmpeg 1080×1920 vertical MP4 और subtle zoom movement बनाते हैं.
 6. ffprobe QC video file size, audio/video streams, resolution और 25–65 sec duration जाँचता है.
 7. कम-से-कम 2 distinct visual files न मिलने पर YouTube upload रोक दिया जाता है.
 8. MP4 और JSON metadata GitHub Actions artifact में 7 दिनों तक रखे जाते हैं.
 
-**वर्तमान सीमाएँ:** यह photo-led explainer है, वास्तविक AI talking-head/lip-sync नहीं। हिंदी subtitles वीडियो में burn-in होते हैं। Scene queries के आधार पर अलग-अलग images माँगी जाती हैं, लेकिन image का scene से semantic मिलान अभी किसी vision-model से verify नहीं होता। Telegram success/failure alerts के लिए TELEGRAM_BOT_TOKEN और TELEGRAM_CHAT_ID secrets आवश्यक हैं.
+**वर्तमान सीमाएँ:** यह photo-led explainer है, वास्तविक AI talking-head/lip-sync नहीं। हिंदी subtitles वीडियो में burn-in होते हैं। Image prompts scene captions के आधार पर बनते हैं; generated photo का semantic match अलग vision model से score नहीं किया जाता. Telegram control/alerts के लिए TELEGRAM_BOT_TOKEN और TELEGRAM_CHAT_ID secrets आवश्यक हैं.
 
 ## Safe publishing defaults
 
@@ -66,28 +67,25 @@ Workflow Python compile checks और unit tests चलाता है। Gemin
 
 ## Telegram control panel
 
-After enabling GitHub Actions, the Telegram controller checks for owner commands every 5 minutes (GitHub may delay scheduled runs). It uses the existing `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` Actions secrets; commands from any other chat are ignored.
+Telegram bot हर 5 मिनट में commands check करता है. Video workflow का कोई fixed cron schedule नहीं है; schedule केवल Telegram settings से चलेगा. Commands केवल configured chat और optional owner user ID से स्वीकार किए जाते हैं.
 
 Commands:
-- `/help` — list commands
-- `/status` — latest workflow run status
-- `/run` — start a Bhakti video workflow
-- `/pause` — disable the video workflow, including its schedule
-- `/resume` — re-enable the video workflow and schedule
-- `/lastvideo` — link to the latest successful workflow run/artifact
+- /help — सभी commands
+- /run [topic] — अभी video बनाओ; topic न देने पर AI नया topic चुनेगा
+- /topic <विषय> — अगली video के लिए one-time topic set करो
+- /schedule 07:30,19:30 — India time में daily schedule set करो (एक से छह times)
+- /schedule off — automatic schedule बंद
+- /schedule — वर्तमान schedule देखो
+- /pause / /resume — video generation रोकना/फिर चालू करना
+- /duration 55 — 30-60 seconds
+- /voice hi-IN-SwaraNeural — TTS voice
+- /privacy public|unlisted|private — YouTube upload visibility
+- /settings — current settings
+- /status — latest workflow status
+- /lastvideo — latest successful run/artifact
+- /history — recently generated topics
 
-The controller uses the automatically provided GitHub Actions token with repository-scoped `contents:write` and `actions:write` permissions; no extra GitHub PAT is required. It stores only the Telegram update offset in `.telegram-control-state.json`. Keep the repository's Actions secrets private.
-
-**Limitations:** This is scheduled polling, not an instant webhook; commands can take several minutes. `/lastvideo` currently links to the latest successful run/artifact and does not yet extract the YouTube watch URL. Pausing disables the whole video workflow, including manual runs, but leaves the Telegram controller active so `/resume` still works.
-
-
-## Telegram command security
-
-For a private one-person bot chat, set the existing `TELEGRAM_CHAT_ID` secret. If the bot is used in a group, also add the numeric Telegram account ID of the owner as the `TELEGRAM_USER_ID` GitHub Actions secret. When configured, commands from other members of the allowed chat are ignored. Never paste bot tokens or GitHub tokens into Telegram messages or commit them to the repository.
-
-## Upload privacy
-
-All generated YouTube videos are uploaded with **public** visibility. The uploader enforces public publishing regardless of the local `config.json` privacy setting.
+Controller permissions: contents:write and actions:write through its scoped GitHub Actions token. It stores schedule/preferences/update offset in .telegram-control-state.json. Topic and music rotation history is stored in topic_history.json. Commands are polling-based, not instant webhook commands; expect a few minutes of delay.
 
 
 ## Topic-matched background music
@@ -102,4 +100,4 @@ Add only instrumental tracks that you are licensed to use (recommended: YouTube 
 - `assets/music/meditation/` — mantra/meditation/prayer topics
 - `assets/music/general/` — fallback devotional instrumentals
 
-Supported formats: MP3, WAV, M4A, AAC, OGG and FLAC. The generator detects topic keywords and chooses a track from the matching folder (then the general folder). Background music is mixed at 7% volume, looped/trimmed to narration length, and faded at the beginning/end. If no matching or general track is present, the video still renders with narration only. The repository does not include third-party music files; add tracks only after checking their license and attribution terms.
+Supported formats: MP3, WAV, M4A, AAC, OGG and FLAC. The generator detects topic keywords and chooses a track from the matching folder. If that folder is empty, it rotates through all uploaded music tracks as a shared fallback. Rotation state is saved between runs, so the three Krishna-folder tracks are used in turn. Background music is mixed at 7% volume, looped/trimmed to narration length, and faded at the beginning/end. The repository does not include third-party music files; add tracks only after checking their license and attribution terms.
