@@ -89,7 +89,15 @@
       "title": "आरती में कपूर क्यों जलाते हैं? जानिए इसका गहरा आध्यात्मिक अर्थ",
       "music": "",
       "category": "previously_published"
+    },
+    {
+      "title": "हनुमान जी को सिंदूर क्यों चढ़ाया जाता है? जानिए इसके पीछे की पावन कथा",
+      "date": "2026-11-29T14:57+00:00",
+      "music": "Krishna Bhakti Bansuri_Audio.mp3",
+      "category": "hanuman"
     }
   ],
-  "music_rotation": {}
+  "music_rotation": {
+    "all_tracks": 1
+  }
 }
