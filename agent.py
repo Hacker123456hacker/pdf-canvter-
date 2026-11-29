@@ -397,11 +397,10 @@ def font(size, bold=True):
 
 
 def fetch_visuals(data, c):
-    """Cloudflare-only visuals; missing generations use designed placeholders."""
-    queries = data.get("visual_queries", [])
+    """Generate and return one real image per scene using the configured image worker."""
     (OUT / "visual_credits.json").write_text("[]", encoding="utf-8")
-    print("External image search disabled: Cloudflare AI is the only photo provider.")
-    return [None for _ in queries], []
+    print("Generating one Cloudflare AI image per scene.")
+    return generate_cloudflare_images(data, WORK), []
 
 
 def fit_cover(im, size):
