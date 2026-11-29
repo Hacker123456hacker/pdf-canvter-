@@ -326,7 +326,10 @@ def run_due_schedule(state, now):
         age = (now - scheduled).total_seconds()
         if 0 <= age <= 9 * 60 and slot not in slots:
             try:
-                message = dispatch_video(state, "", "Telegram schedule " + target + " IST")
+                topic = state.get("next_topic", "")
+                message = dispatch_video(state, topic, "Telegram schedule " + target + " IST")
+                if topic:
+                    state["next_topic"] = ""
                 reply("⏰ Scheduled run started.\n" + message)
                 slots.add(slot)
                 dirty = True
@@ -352,6 +355,7 @@ def main():
     }).get("result", [])
     for update in updates:
         state["offset"] = max(state["offset"], int(update.get("update_id", 0)) + 1)
+        dirty = True
         message = update.get("message") or {}
         chat = message.get("chat") or {}
         chat_id = str(chat.get("id", ""))
@@ -361,6 +365,12 @@ def main():
             continue
         if OWNER_USER_ID and sender_id != OWNER_USER_ID:
             print("Ignored Telegram command from non-owner sender.")
+            continue
+        if chat.get("type") == "private" and sender_id != CHAT:
+            print("Ignored private-chat command because sender/chat IDs do not match.")
+            continue
+        if chat.get("type") in {"group", "supergroup"} and not OWNER_USER_ID:
+            reply("🔒 Group chat में control सुरक्षित रखने के लिए GitHub secret TELEGRAM_USER_ID set करना जरूरी है।")
             continue
         try:
             handle(text, state)
