@@ -348,6 +348,8 @@ def main():
         raise SystemExit("Telegram/GitHub control secrets are missing.")
     state = read_state()
     dirty = False
+    # This bot uses long-polling; clear a stale webhook to prevent Telegram HTTP 409 conflicts.
+    telegram("deleteWebhook", {"drop_pending_updates": False})
     updates = telegram("getUpdates", {
         "offset": state["offset"],
         "timeout": 0,
