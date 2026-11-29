@@ -172,7 +172,7 @@ jobs:
           UPLOAD_PRIVACY: ${{ inputs.privacy }}
         run: python agent.py
       - name: Persist topic and music rotation history
-        if: success()
+        if: always()
         run: |
           set -euo pipefail
           if [ -f topic_history.json ]; then
