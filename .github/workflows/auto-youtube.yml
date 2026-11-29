@@ -33,15 +33,14 @@ on:
           - unlisted
           - private
         default: public
-  schedule:
-    # 03:00 IST = 21:30 UTC (previous day): Bhakti
-    - cron: '30 21 * * *'
-    # 15:00 IST = 09:30 UTC: Bhakti
-    - cron: '30 9 * * *'
 
 permissions:
-  contents: read
+  contents: write
   actions: read
+
+concurrency:
+  group: bhakti-video-generation
+  cancel-in-progress: false
 
 jobs:
   generate-upload:
@@ -172,6 +171,20 @@ jobs:
           VIDEO_VOICE: ${{ inputs.voice }}
           UPLOAD_PRIVACY: ${{ inputs.privacy }}
         run: python agent.py
+      - name: Persist topic and music rotation history
+        if: success()
+        run: |
+          set -euo pipefail
+          if [ -f topic_history.json ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add topic_history.json
+            if ! git diff --cached --quiet; then
+              git commit -m "chore: persist generated topic and music rotation history"
+              git pull --rebase origin main
+              git push origin HEAD:main
+            fi
+          fi
       - name: Save generated video as artifact
         uses: actions/upload-artifact@v4
         with:
