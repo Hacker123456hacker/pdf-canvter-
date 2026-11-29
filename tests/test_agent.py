@@ -2,7 +2,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from agent import make_slides, make_thumbnail, parse_gemini_json, select_background_music, validate_video_probe, vtt_to_srt, write_approximate_srt
+from agent import make_slides, make_thumbnail, parse_gemini_json, select_background_music, topic_is_duplicate, validate_video_probe, vtt_to_srt, write_approximate_srt
 from PIL import Image
 
 
@@ -141,7 +141,7 @@ class TopicMusicTests(unittest.TestCase):
 
 
 class SceneAlignmentTests(unittest.TestCase):
-    def test_missing_scene_image_does_not_reuse_another_scenes_photo(self):
+    def test_missing_scene_image_uses_a_real_photo_instead_of_placeholder(self):
         import agent
         with TemporaryDirectory() as tmp:
             original_work = agent.WORK
@@ -158,11 +158,70 @@ class SceneAlignmentTests(unittest.TestCase):
                 with Image.open(scenes[0]) as a, Image.open(scenes[1]) as b:
                     self.assertGreater(a.getpixel((40, 60))[0], 240)
                     self.assertLess(a.getpixel((40, 60))[1], 20)
-                    self.assertNotEqual(b.getpixel((40, 60)), (255, 0, 0))
+                    self.assertGreater(b.getpixel((40, 60))[0], 240)
+                    self.assertLess(b.getpixel((40, 60))[1], 20)
             finally:
                 agent.WORK = original_work
                 for p in Path(tmp).glob("slide_*.jpg"):
                     p.unlink(missing_ok=True)
+ 
+    def test_seventh_scene_uses_seventh_generated_photo(self):
+        import agent
+        with TemporaryDirectory() as tmp:
+            original_work = agent.WORK
+            agent.WORK = Path(tmp)
+            try:
+                photos = []
+                for index in range(7):
+                    path = Path(tmp) / f"photo_{index}.jpg"
+                    Image.new("RGB", (80, 120), (index * 30, 20, 220 - index * 25)).save(path)
+                    photos.append(path)
+                scenes = make_slides([f"scene {i}" for i in range(7)],
+                                     {"video": {"width": 80, "height": 120}}, photos)
+                self.assertEqual(len(scenes), 7)
+                with Image.open(scenes[6]) as final_scene:
+                    self.assertGreater(final_scene.getpixel((40, 60))[0], 150)
+            finally:
+                agent.WORK = original_work
+                for p in Path(tmp).glob("slide_*.jpg"):
+                    p.unlink(missing_ok=True)
+
+
+class TopicUniquenessTests(unittest.TestCase):
+    def test_rejects_repeated_or_near_identical_titles(self):
+        duplicate, _ = topic_is_duplicate("भगवान श्रीकृष्ण की मुरली का महत्व", ["श्रीकृष्ण की मुरली का महत्व"])
+        self.assertTrue(duplicate)
+
+    def test_allows_a_different_topic(self):
+        duplicate, _ = topic_is_duplicate("हनुमान चालीसा का अर्थ", ["श्रीकृष्ण की मुरली का महत्व"])
+        self.assertFalse(duplicate)
+
+
+class TopicMusicRotationTests(unittest.TestCase):
+    def test_rotates_across_all_three_uploaded_tracks(self):
+        import json
+        import agent
+        with TemporaryDirectory() as tmp:
+            old_root = agent.ROOT
+            agent.ROOT = Path(tmp)
+            try:
+                folder = Path(tmp) / "assets" / "music" / "krishna"
+                folder.mkdir(parents=True)
+                tracks = []
+                for name in ("a.mp3", "b.mp3", "c.mp3"):
+                    track = folder / name
+                    track.write_bytes(b"test")
+                    tracks.append(track)
+                data = {"title": "भगवान श्रीकृष्ण की मुरली", "narration": "कृष्ण", "tags": []}
+                first, category = select_background_music(data)
+                self.assertEqual(first, tracks[0])
+                (Path(tmp) / "topic_history.json").write_text(
+                    json.dumps({"topics": [], "music_rotation": {category: 1}}), encoding="utf-8"
+                )
+                second, _ = select_background_music(data)
+                self.assertEqual(second, tracks[1])
+            finally:
+                agent.ROOT = old_root
 
 
 class RegressionTests(unittest.TestCase):
