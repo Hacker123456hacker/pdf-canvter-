@@ -1,1 +1,10 @@
-{"offset":651619828}
+{
+  "offset": 651619828,
+  "paused": false,
+  "schedule_times": [],
+  "last_schedule_slots": [],
+  "duration_seconds": 55,
+  "voice": "hi-IN-SwaraNeural",
+  "privacy": "public",
+  "next_topic": ""
+}
