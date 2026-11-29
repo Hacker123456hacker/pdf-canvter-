@@ -196,6 +196,13 @@ class TopicUniquenessTests(unittest.TestCase):
         duplicate, _ = topic_is_duplicate("हनुमान चालीसा का अर्थ", ["श्रीकृष्ण की मुरली का महत्व"])
         self.assertFalse(duplicate)
 
+    def test_rejects_rephrased_same_topic(self):
+        duplicate, _ = topic_is_duplicate(
+            "गायत्री मंत्र का सच्चा अर्थ क्या है? जानिए आध्यात्मिक रहस्य",
+            ["गायत्री मंत्र का वास्तविक अर्थ और जीवन में महत्व"],
+        )
+        self.assertTrue(duplicate)
+
 
 class TopicMusicRotationTests(unittest.TestCase):
     def test_rotates_across_all_three_uploaded_tracks(self):
