@@ -362,7 +362,17 @@ Do not make medical/legal/financial claims or sensational misinformation.'''
         if len(tags) >= 15:
             break
     data["tags"] = tags
-    topic_hash = next((keys[0].replace(" ", "") for terms, keys in keyword_sets if any(term in title_lower for term in terms)), "Bhakti")
+    topic_hash = next((keys[0].replace(" ", "") for terms, keys in keyword_sets if any(term in title_lower for term in terms)), "")
+    if not topic_hash:
+        extra_hash_rules = [
+            (["आरती", "कपूर", "पूजा"], "Aarti"),
+            (["गायत्री"], "GayatriMantra"),
+            (["महामृत्युंजय"], "MahamrityunjayaMantra"),
+            (["मंत्र", "जप"], "Mantra"),
+            (["गीता"], "BhagavadGita"),
+            (["ध्यान", "शांति"], "Meditation"),
+        ]
+        topic_hash = next((tag for terms, tag in extra_hash_rules if any(term in title_lower for term in terms)), "Spirituality")
     profile_hashtags = ["#Bhakti", "#" + topic_hash, "#SanatanDharma"] if profile == "bhakti" else ["#Technology", "#AI", "#TechTips"]
     topic_hashtags = []
     for tag in tags:
