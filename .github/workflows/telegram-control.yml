@@ -1,6 +1,11 @@
 name: Telegram Bot Controller
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "telegram_control.py"
+      - ".github/workflows/telegram-control.yml"
   schedule:
     # GitHub schedule granularity is 5 minutes; commands may take a few minutes.
     - cron: '*/5 * * * *'
