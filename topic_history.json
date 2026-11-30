@@ -95,9 +95,15 @@
       "date": "2026-11-29T14:57+00:00",
       "music": "Krishna Bhakti Bansuri_Audio.mp3",
       "category": "hanuman"
+    },
+    {
+      "title": "हनुमान जी ने क्यों तोड़ी मोतियों की माला? | सच्ची भक्ति का संदेश",
+      "date": "2026-11-30T12:23+00:00",
+      "music": "Peaceful Bansuri Echoes_Audio.mp3",
+      "category": "hanuman"
     }
   ],
   "music_rotation": {
-    "all_tracks": 1
+    "all_tracks": 2
   }
 }
