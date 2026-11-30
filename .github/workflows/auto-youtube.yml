@@ -76,6 +76,10 @@ jobs:
         run: pip install -r requirements.txt
       - name: Prepare secrets
         env:
+          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+          ELEVENLABS_VOICE_ID: ${{ vars.ELEVENLABS_VOICE_ID }}
+          ELEVENLABS_MODEL_ID: ${{ vars.ELEVENLABS_MODEL_ID }}
+          ELEVENLABS_MAX_CHARS_PER_VIDEO: ${{ vars.ELEVENLABS_MAX_CHARS_PER_VIDEO }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
           GEMINI_API_KEY_3: ${{ secrets.GEMINI_API_KEY_3 }}
@@ -141,6 +145,10 @@ jobs:
           import os
           from pathlib import Path
           values = {
+              "ELEVENLABS_API_KEY": os.environ.get("ELEVENLABS_API_KEY", ""),
+              "ELEVENLABS_VOICE_ID": os.environ.get("ELEVENLABS_VOICE_ID", ""),
+              "ELEVENLABS_MODEL_ID": os.environ.get("ELEVENLABS_MODEL_ID", "eleven_flash_v2_5"),
+              "ELEVENLABS_MAX_CHARS_PER_VIDEO": os.environ.get("ELEVENLABS_MAX_CHARS_PER_VIDEO", "1800"),
               "GEMINI_API_KEY": os.environ.get("GEMINI_API_KEY", ""),
               "GEMINI_API_KEY_2": os.environ.get("GEMINI_API_KEY_2", ""),
               "GEMINI_API_KEY_3": os.environ.get("GEMINI_API_KEY_3", ""),
