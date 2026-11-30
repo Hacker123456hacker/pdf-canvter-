@@ -605,54 +605,9 @@ def write_approximate_srt(text, duration, target):
     return bool(rows)
 
 
-def elevenlabs_tts(text, audio, srt):
-    """Try one budget-capped ElevenLabs Hindi TTS request; return False for safe fallback."""
-    api_key = env("ELEVENLABS_API_KEY")
-    voice_id = env("ELEVENLABS_VOICE_ID")
-    if not api_key or not voice_id:
-        print("ElevenLabs skipped: add ELEVENLABS_API_KEY and ELEVENLABS_VOICE_ID to enable it.")
-        return False
-    max_chars = max(300, min(5000, int(env("ELEVENLABS_MAX_CHARS_PER_VIDEO", "1800"))))
-    if len(text) > max_chars:
-        print(f"ElevenLabs skipped: narration has {len(text)} characters; per-video cap is {max_chars}.")
-        return False
-    model_id = env("ELEVENLABS_MODEL_ID", "eleven_flash_v2_5")
-    url = f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}?output_format=mp3_44100_128"
-    try:
-        response = requests.post(
-            url,
-            headers={"xi-api-key": api_key, "Content-Type": "application/json", "Accept": "audio/mpeg"},
-            json={"text": text, "model_id": model_id,
-                  "voice_settings": {"stability": 0.48, "similarity_boost": 0.75}},
-            timeout=(15, 120),
-        )
-        if not response.ok:
-            detail = re.sub(r"(?i)(xi-api-key|authorization)(\s*[:=]\s*)[^\s,;]+", r"\1\2[REDACTED]", response.text[:700])
-            print(f"ElevenLabs unavailable (HTTP {response.status_code}): {detail}; switching to Edge TTS.")
-            return False
-        audio.write_bytes(response.content)
-        if not audio.exists() or audio.stat().st_size <= 10000:
-            raise RuntimeError("ElevenLabs returned an empty or suspiciously small audio file")
-        seconds = media_duration(audio)
-        if not 25 <= seconds <= 65:
-            raise RuntimeError(f"ElevenLabs audio duration {seconds:.2f}s is outside 25-65s")
-        write_approximate_srt(text, seconds, srt)
-        if not srt.exists() or srt.stat().st_size <= 20:
-            raise RuntimeError("Could not create captions for ElevenLabs audio")
-        print(f"ElevenLabs TTS succeeded: {seconds:.2f}s; model={model_id}; characters={len(text)}")
-        return True
-    except Exception as exc:
-        audio.unlink(missing_ok=True)
-        srt.unlink(missing_ok=True)
-        print("ElevenLabs failed (" + type(exc).__name__ + ": " + str(exc)[:400] + "); switching to Edge TTS.")
-        return False
-
-
 def tts(text,c):
     audio=WORK/"voice.mp3"; vtt=WORK/"voice.srt"; srt=WORK/"voice.srt"
     voice=c["video"].get("voice","hi-IN-SwaraNeural"); rate=c["video"].get("tts_rate","+0%")
-    if elevenlabs_tts(text, audio, srt):
-        return audio, srt
     reason="Edge TTS did not return usable media"
     for attempt in range(1,4):
         audio.unlink(missing_ok=True); vtt.unlink(missing_ok=True); srt.unlink(missing_ok=True)
