@@ -7,7 +7,7 @@
 - Video workflow में fixed daily schedule हटा दिया गया है.
 - Telegram से /schedule 07:30,19:30 भेजकर India time में daily times set करें.
 - /schedule off से automatic video schedule बंद करें.
-- Telegram controller हर 5 मिनट में commands और configured schedule check करता है; GitHub runner delay के कारण trigger में कुछ मिनट का अंतर हो सकता है.
+- Telegram commands Cloudflare Worker webhook से तुरंत process होते हैं; GitHub Actions polling की जरूरत नहीं है.
 - Manual run: Telegram /run या Actions → AI YouTube Auto Publisher → Run workflow.
 
 ## Pipeline
@@ -67,7 +67,7 @@ Workflow Python compile checks और unit tests चलाता है। Gemin
 
 ## Telegram control panel
 
-Telegram bot हर 5 मिनट में commands check करता है. Video workflow का कोई fixed cron schedule नहीं है; schedule केवल Telegram settings से चलेगा. Commands केवल configured chat से स्वीकार किए जाते हैं; group chat में owner verification के लिए TELEGRAM_USER_ID secret भी जरूरी है.
+Telegram bot Cloudflare Worker webhook से commands तुरंत receive करता है. Video workflow का कोई fixed cron schedule नहीं है; schedule केवल Telegram settings से चलेगा. Commands केवल configured chat से स्वीकार किए जाते हैं; group chat में owner verification के लिए TELEGRAM_USER_ID secret भी जरूरी है.
 
 Commands:
 - /help — सभी commands
