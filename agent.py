@@ -627,7 +627,7 @@ def elevenlabs_tts(text, audio, srt):
             timeout=(15, 120),
         )
         if not response.ok:
-            detail = re.sub(r"(?i)(xi-api-key|authorization)(\\s*[:=]\\s*)[^\\s,;]+", r"\\1\\2[REDACTED]", response.text[:700])
+            detail = re.sub(r"(?i)(xi-api-key|authorization)(\s*[:=]\s*)[^\s,;]+", r"\1\2[REDACTED]", response.text[:700])
             print(f"ElevenLabs unavailable (HTTP {response.status_code}): {detail}; switching to Edge TTS.")
             return False
         audio.write_bytes(response.content)
