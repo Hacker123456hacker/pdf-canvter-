@@ -346,49 +346,11 @@ def run_due_schedule(state, now):
 
 
 def main():
-    if not BOT or not CHAT or not GH:
-        raise SystemExit("Telegram/GitHub control secrets are missing.")
-    state = read_state()
-    dirty = False
-    # This bot uses long-polling; clear a stale webhook to prevent Telegram HTTP 409 conflicts.
-    telegram("deleteWebhook", {"drop_pending_updates": False})
-    updates = telegram("getUpdates", {
-        "offset": state["offset"],
-        "timeout": 0,
-        "allowed_updates": ["message"],
-    }).get("result", [])
-    for update in updates:
-        state["offset"] = max(state["offset"], int(update.get("update_id", 0)) + 1)
-        dirty = True
-        message = update.get("message") or {}
-        chat = message.get("chat") or {}
-        chat_id = str(chat.get("id", ""))
-        sender_id = str((message.get("from") or {}).get("id", ""))
-        text = (message.get("text") or "").strip()
-        if chat_id != CHAT or not text.startswith("/"):
-            continue
-        if OWNER_USER_ID and sender_id != OWNER_USER_ID:
-            print("Ignored Telegram command from non-owner sender.")
-            continue
-        if chat.get("type") == "private" and sender_id != CHAT:
-            print("Ignored private-chat command because sender/chat IDs do not match.")
-            continue
-        if chat.get("type") in {"group", "supergroup"} and not OWNER_USER_ID:
-            reply("🔒 Group chat में control सुरक्षित रखने के लिए GitHub secret TELEGRAM_USER_ID set करना जरूरी है।")
-            continue
-        try:
-            handle(text, state)
-            dirty = True
-        except Exception as exc:
-            reply("❌ Command execute नहीं हुआ: " + (str(exc)[:500] if isinstance(exc, (ValueError, RuntimeError)) else type(exc).__name__) + "\n/help से सही format देखें।")
-            print("Command failed:", type(exc).__name__, file=sys.stderr)
-            dirty = True
-
-    now = datetime.now(TZ)
-    if run_due_schedule(state, now):
-        dirty = True
-    if dirty:
-        save_state(state)
+    # Telegram commands are handled instantly by the Cloudflare webhook Worker.
+    # This legacy GitHub polling entrypoint intentionally does not call
+    # getUpdates or deleteWebhook, which would conflict with webhook delivery.
+    print("Webhook mode enabled: Telegram updates are handled by Cloudflare Worker.")
+    return
 
 
 if __name__ == "__main__":
